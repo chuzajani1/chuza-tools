@@ -261,8 +261,13 @@ html[data-theme="light"]{
  --border:#c9a227;--gold:#8a6d1f;--gold2:#c9a227;--text:#14273d;--muted:#4c5a68;
  --dim:#5c6a58;--input:#ffffff;--shadow:rgba(60,50,10,.18);--navbg:#ffffff;
 }
-body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:linear-gradient(170deg,var(--bg1),var(--bg2) 60%,var(--bg1));color:var(--text);min-height:100vh}
-.wrap{width:360px;max-width:94vw;margin:14px auto 96px;background:linear-gradient(170deg,var(--bg1),var(--bg2) 60%,var(--bg1));border:1px solid var(--border);border-radius:28px;padding:16px 14px 14px;box-shadow:0 12px 34px var(--shadow);position:relative}
+html{width:100%;overflow-x:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:manipulation}
+img,video,canvas,iframe{max-width:100%}
+.grid>*{min-width:0}
+.tool{overflow:hidden;overflow-wrap:break-word;word-break:break-word}
+.bonus,.navbar,.row,.menu{max-width:100%}
+body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:linear-gradient(170deg,var(--bg1),var(--bg2) 60%,var(--bg1));color:var(--text);min-height:100vh;width:100%;overflow-x:hidden;touch-action:manipulation;overscroll-behavior-x:none}
+.wrap{width:94vw;max-width:430px;margin:14px auto 96px;background:linear-gradient(170deg,var(--bg1),var(--bg2) 60%,var(--bg1));border:1px solid var(--border);border-radius:28px;padding:16px 14px 14px;box-shadow:0 12px 34px var(--shadow);position:relative}
 a{color:var(--gold);text-decoration:none}
 .hdr{display:flex;justify-content:space-between;align-items:center}
 .logo{font-weight:900;letter-spacing:.5px;font-size:16px;color:var(--gold)}
@@ -313,6 +318,10 @@ select,input,textarea{font-family:inherit}
 """
 
 BASE_JS = r"""
+document.addEventListener('gesturestart',function(e){e.preventDefault()});
+document.addEventListener('gesturechange',function(e){e.preventDefault()});
+var __lastTouchEnd=0;document.addEventListener('touchend',function(e){var now=Date.now();if(now-__lastTouchEnd<=300){e.preventDefault()}__lastTouchEnd=now},{passive:false});
+document.addEventListener('touchmove',function(e){if(e.touches&&e.touches.length>1){e.preventDefault()}},{passive:false});
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(function(){t.style.display='none'},3200)}
 function toggleMenu(){document.getElementById('menu').classList.toggle('open')}
 document.addEventListener('click',function(e){var m=document.getElementById('menu');if(m&&m.classList.contains('open')&&!e.target.closest('#menu')&&!e.target.closest('.dotbtn'))m.classList.remove('open')});
@@ -332,7 +341,7 @@ function fmtBytes(b){if(!b)return'—';if(b<1024)return b+' B';if(b<1048576)retu
 """
 
 HEAD = """<!DOCTYPE html><html lang="en" data-theme="dark"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>{{ site }} — All-in-One Toolkit</title><style>""" + CSS + """</style>
 <script>(function(){var t='dark';try{t=localStorage.getItem('ct_theme')||'dark'}catch(e){}document.documentElement.setAttribute('data-theme',t)})();</script>
 </head><body>"""
