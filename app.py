@@ -877,7 +877,7 @@ def api_tts():
     bump_usage(db, u, "text-to-speech")
     if u:
         db2 = load_db()
-        record_file(db2, u, "mp3", text[:60], label, size, "text-to-speech")
+
         record_history(db2, u, "TTS awaz: " + label, "text-to-speech")
     return jsonify(ok=True, file="/api/file/" + os.path.basename(path),
                    name="ChuzaTTS_" + vid + ".mp3", size=size, label=label)
@@ -1152,7 +1152,7 @@ function genTTS(){var t=document.getElementById('tt').value.trim();if(!t){toast(
   if(!j.ok){document.getElementById('tstat').innerHTML='<div class="msg err">'+esc(j.error||'Awaz nahi ban saki')+'</div>';return}
   document.getElementById('tstat').innerHTML='<p class="small center" style="margin-top:10px">✔ Awaz tayyar — '+esc(j.label)+' ('+fmtBytes(j.size)+')</p>';
   var a=document.getElementById('taudio');a.src=j.file;
-  var d=document.getElementById('tdl');d.href=j.file;d.setAttribute('download',j.name);
+  var d=document.getElementById('tdl');d.href=j.file;d.setAttribute('download',j.name);   d.onclick=function(){fetch('/api/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'mp3',title:t,quality:j.label,size:j.size,slug:'{{ tool.slug }}'})})};
   document.getElementById('tplay').style.display='block';a.play();
  }).catch(function(){document.getElementById('tstat').innerHTML='<div class="msg err">Server se rabta nahi ho saka — dobara try karein</div>'})}
 </script>
@@ -1177,7 +1177,7 @@ function doResize(){var f=document.getElementById('img').files[0];if(!f){toast('
   cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
   cv.toBlob(function(b){var url=URL.createObjectURL(b);
    document.getElementById('out').innerHTML='<img src="'+url+'" style="max-width:100%;border-radius:12px"><br><a class="btn-gold" style="margin-top:8px" href="'+url+'" download="resized.jpg">⬇ Download — '+fmtBytes(b.size)+'</a>';
-   fetch('/api/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'photo',title:'Resized — '+f.name,quality:cv.width+'x'+cv.height,size:b.size,slug:'{{ tool.slug }}'})});
+   document.querySelector('#out a').onclick=function(){fetch('/api/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'photo',title:'Resized — '+f.name,quality:cv.width+'x'+cv.height,size:b.size,slug:'{{ tool.slug }}'})})};
    fetch('/api/use/{{ tool.slug }}',{method:'POST'});toast('Photo tayyar ✔')},'image/jpeg',0.92)};
  img.src=URL.createObjectURL(f)}
 </script>
@@ -1197,7 +1197,7 @@ function doComp(){var f=document.getElementById('img').files[0];if(!f){toast('Pe
   var q=parseInt(document.getElementById('q').value)/100;
   cv.toBlob(function(b){var url=URL.createObjectURL(b);
    document.getElementById('out').innerHTML='<p class="small">Pehle: <b>'+fmtBytes(f.size)+'</b> → Ab: <b>'+fmtBytes(b.size)+'</b></p><img src="'+url+'" style="max-width:100%;border-radius:12px;margin-top:8px"><br><a class="btn-gold" style="margin-top:8px" href="'+url+'" download="compressed.jpg">⬇ Download</a>';
-   fetch('/api/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'photo',title:'Compressed — '+f.name,quality:document.getElementById('q').value+'%',size:b.size,slug:'{{ tool.slug }}'})});
+   document.querySelector('#out a').onclick=function(){fetch('/api/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'photo',title:'Compressed — '+f.name,quality:document.getElementById('q').value+'%',size:b.size,slug:'{{ tool.slug }}'})})};
    fetch('/api/use/{{ tool.slug }}',{method:'POST'});toast('Compress ho gaya ✔')},'image/jpeg',q)};
  img.src=URL.createObjectURL(f)}
 </script>
@@ -1228,12 +1228,12 @@ document.getElementById('cvform').addEventListener('submit',function(e){e.preven
  if(g('c_skills'))h+='<div class="sect">SKILLS</div><p style="font-size:12px;margin-top:5px">'+esc(g('c_skills'))+'</p>';
  if(g('c_edu'))h+='<div class="sect">EDUCATION</div><p style="font-size:12px;margin-top:5px;white-space:pre-line">'+esc(g('c_edu'))+'</p>';
  if(g('c_exp'))h+='<div class="sect">EXPERIENCE</div><p style="font-size:12px;margin-top:5px;white-space:pre-line">'+esc(g('c_exp'))+'</p>';
- h+='</div><button class="btn-gold noprint" style="margin-top:10px" onclick="window.print()">🖨 Print / PDF Save Karein</button>';
- h+='<button class="btn-line noprint" style="margin-top:8px" onclick="dlHtml()">⬇ CV File (.html) Download</button>';
+ h+='</div><button class="btn-gold noprint" style="margin-top:10px" onclick="recCV();window.print()">🖨 Print / PDF Save Karein</button>';
+ h+='<button class="btn-line noprint" style="margin-top:8px" onclick="recCV();dlHtml()">⬇ CV File (.html) Download</button>';
  document.getElementById('cvout').innerHTML=h;
- fetch('/api/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'cv',title:'CV — '+g('c_name'),quality:document.getElementById('c_design').value,size:0,slug:'{{ tool.slug }}'})});
+ window._cvn=g('c_name');window._cvd=0;
  fetch('/api/use/{{ tool.slug }}',{method:'POST'});toast('CV tayyar ✔')});
-function dlHtml(){var el=document.getElementById('cvcard');if(!el)return;
+function recCV(){if(window._cvd)return;window._cvd=1; fetch('/api/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'cv',title:'CV — '+(window._cvn||''),quality:document.getElementById('c_design').value,size:0,slug:'{{ tool.slug }}'})})} function dlHtml(){var el=document.getElementById('cvcard');if(!el)return;
  var blob=new Blob(['<html><body style="font-family:sans-serif">'+el.innerHTML+'</body></html>'],{type:'text/html'});
  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='my-cv.html';a.click()}
 </script>
@@ -1277,7 +1277,7 @@ seeds.forEach(function(s){var d=document.createElement('div');
  d.onclick=function(){openWp(s)};box.appendChild(d)});
 function openWp(s){var url='https://picsum.photos/seed/chuza'+s+'/1080/1920';
  document.getElementById('wview').innerHTML='<div class="card center"><img src="'+url+'" style="max-width:100%;border-radius:12px"><a class="btn-gold" style="margin-top:9px" href="'+url+'" target="_blank" rel="noopener">⬇ Download HD</a></div>';
- fetch('/api/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'photo',title:'Wallpaper #'+s,quality:'HD 1080x1920',size:0,slug:'{{ tool.slug }}'})});
+ document.querySelector('#wview a').onclick=function(){fetch('/api/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'photo',title:'Wallpaper #'+s,quality:'HD 1080x1920',size:0,slug:'{{ tool.slug }}'})})};
  fetch('/api/use/{{ tool.slug }}',{method:'POST'});window.scrollTo(0,document.body.scrollHeight)}
 </script>
 """ + REPORT_FOOT
@@ -1303,7 +1303,7 @@ QR_BODY = TOOL_HEAD + """
 <script>
 function makeQR(){var t=document.getElementById('qtext').value.trim();if(!t){toast('Pehle text ya link likhein');return}
  var u='/api/qr?text='+encodeURIComponent(t);
- document.getElementById('qout').innerHTML='<div style="background:#fff;padding:14px;border-radius:14px;display:inline-block"><img src="'+u+'" style="width:220px;height:220px"></div><br><a class="btn-gold" style="margin-top:10px" href="'+u+'&dl=1">⬇ QR Download (SVG)</a>';
+ document.getElementById('qout').innerHTML='<div style="background:#fff;padding:14px;border-radius:14px;display:inline-block"><img src="'+u+'" style="width:220px;height:220px"></div><br><a class="btn-gold" style="margin-top:10px" href="'+u+'&dl=1">⬇ QR Download (SVG)</a>'; document.querySelector('#qout a').onclick=function(){fetch('/api/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'photo',title:'QR Code — '+t.slice(0,40),quality:'SVG',size:0,slug:'{{ tool.slug }}'})})};
  fetch('/api/use/{{ tool.slug }}',{method:'POST'});}
 </script>
 """ + REPORT_FOOT
@@ -1320,7 +1320,7 @@ function getThumb(){var v=document.getElementById('yurl').value.trim();
  var id=m[1],hd='https://i.ytimg.com/vi/'+id+'/maxresdefault.jpg',hq='https://i.ytimg.com/vi/'+id+'/hqdefault.jpg';
  document.getElementById('yout').innerHTML='<img src="'+hd+'" onerror="this.onerror=null;this.src=\\''+hq+'\\'" style="width:100%;border-radius:12px"><a class="btn-gold" style="margin-top:9px" target="_blank" rel="noopener" href="'+hd+'">⬇ HD Thumbnail (1280×720)</a><a class="btn-line" style="margin-top:8px" target="_blank" rel="noopener" href="'+hq+'">⬇ HQ Thumbnail (480×360)</a>';
  fetch('/api/use/{{ tool.slug }}',{method:'POST'});
- fetch('/api/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'photo',title:'YT Thumbnail — '+id,quality:'HD',size:0,slug:'{{ tool.slug }}'})});}
+ var recY=function(){if(window._ytd)return;window._ytd=1;fetch('/api/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'photo',title:'YT Thumbnail — '+id,quality:'HD',size:0,slug:'{{ tool.slug }}'})})}; document.querySelectorAll('#yout a').forEach(function(a){a.onclick=recY});}
 </script>
 """ + REPORT_FOOT
 
