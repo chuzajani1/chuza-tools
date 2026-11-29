@@ -41,6 +41,13 @@ DEFAULT_TOOLS = [
     {"slug": "holy-quran", "name": "Holy Quran", "icon": "☾", "badge": "", "on": True, "sort": 7},
     {"slug": "pro-wallpaper", "name": "Pro Wallpaper", "icon": "🖼", "badge": "", "on": True, "sort": 8},
     {"slug": "tool-mangwayein", "name": "Tool Mangwayein", "icon": "🙋", "badge": "NEW", "on": True, "sort": 9},
+    {"slug": "qr-maker", "name": "QR Code Maker", "icon": "🔳", "badge": "NEW", "on": True, "sort": 10},
+    {"slug": "yt-thumbnail", "name": "YT Thumbnail Downloader", "icon": "🖼", "badge": "NEW", "on": True, "sort": 11},
+    {"slug": "age-calculator", "name": "Age Calculator", "icon": "🎂", "badge": "", "on": True, "sort": 12},
+    {"slug": "bmi-calculator", "name": "BMI Calculator", "icon": "⚖️", "badge": "", "on": True, "sort": 13},
+    {"slug": "password-generator", "name": "Password Generator", "icon": "🔑", "badge": "NEW", "on": True, "sort": 14},
+    {"slug": "zakat-calculator", "name": "Zakat Calculator", "icon": "🕌", "badge": "", "on": True, "sort": 15},
+    {"slug": "word-counter", "name": "Word Counter", "icon": "🔢", "badge": "", "on": True, "sort": 16},
 ]
 
 DEFAULT_SETTINGS = {
@@ -83,6 +90,10 @@ def load_db():
             db.setdefault(k, v)
         for k, v in DEFAULT_SETTINGS.items():
             db["settings"].setdefault(k, v)
+        have = {t.get("slug") for t in db.get("tools", [])}
+        for t in DEFAULT_TOOLS:
+            if t["slug"] not in have:
+                db["tools"].append(dict(t))
         return db
 
 
@@ -871,6 +882,25 @@ def api_tts():
     return jsonify(ok=True, file="/api/file/" + os.path.basename(path),
                    name="ChuzaTTS_" + vid + ".mp3", size=size, label=label)
 
+@app.route("/api/qr")
+def api_qr():
+    text = (request.args.get("text") or "").strip()[:500]
+    if not text:
+        abort(400)
+    try:
+        import io, qrcode
+        from qrcode.image.svg import SvgPathImage
+        img = qrcode.make(text, image_factory=SvgPathImage, box_size=10, border=2)
+        buf = io.BytesIO()
+        img.save(buf)
+        resp = make_response(buf.getvalue())
+        resp.headers["Content-Type"] = "image/svg+xml"
+        if request.args.get("dl"):
+            resp.headers["Content-Disposition"] = "attachment; filename=qrcode.svg"
+        return resp
+    except Exception:
+        abort(500)
+
 # ------------------------------------------------------------- downloader
 def _ydl_info(url):
     import yt_dlp
@@ -1265,6 +1295,129 @@ function sendReq(){var n=document.getElementById('rname').value.trim();
 </script>
 """ + REPORT_FOOT
 
+QR_BODY = TOOL_HEAD + """
+<div class="field"><label>Koi text ya link likhein — us ka QR code ban jayega</label>
+<input id="qtext" placeholder="https://... ya koi bhi text"></div>
+<button class="btn-gold" style="margin-top:10px" onclick="makeQR()">QR Banayein</button>
+<div id="qout" class="center" style="margin-top:12px"></div>
+<script>
+function makeQR(){var t=document.getElementById('qtext').value.trim();if(!t){toast('Pehle text ya link likhein');return}
+ var u='/api/qr?text='+encodeURIComponent(t);
+ document.getElementById('qout').innerHTML='<div style="background:#fff;padding:14px;border-radius:14px;display:inline-block"><img src="'+u+'" style="width:220px;height:220px"></div><br><a class="btn-gold" style="margin-top:10px" href="'+u+'&dl=1">⬇ QR Download (SVG)</a>';
+ fetch('/api/use/{{ tool.slug }}',{method:'POST'});}
+</script>
+""" + REPORT_FOOT
+
+YTTHUMB_BODY = TOOL_HEAD + """
+<div class="field"><label>YouTube video ka link paste karein — HD thumbnail mil jayega</label>
+<input id="yurl" placeholder="https://youtube.com/watch?v=..."></div>
+<button class="btn-gold" style="margin-top:10px" onclick="getThumb()">Thumbnail Dekhein</button>
+<div id="yout" style="margin-top:12px"></div>
+<script>
+function getThumb(){var v=document.getElementById('yurl').value.trim();
+ var m=v.match(/(?:v=|youtu\\.be\\/|shorts\\/|embed\\/)([A-Za-z0-9_-]{11})/)||v.match(/^([A-Za-z0-9_-]{11})$/);
+ if(!m){toast('Sahi YouTube link paste karein');return}
+ var id=m[1],hd='https://i.ytimg.com/vi/'+id+'/maxresdefault.jpg',hq='https://i.ytimg.com/vi/'+id+'/hqdefault.jpg';
+ document.getElementById('yout').innerHTML='<img src="'+hd+'" onerror="this.onerror=null;this.src=\\''+hq+'\\'" style="width:100%;border-radius:12px"><a class="btn-gold" style="margin-top:9px" target="_blank" rel="noopener" href="'+hd+'">⬇ HD Thumbnail (1280×720)</a><a class="btn-line" style="margin-top:8px" target="_blank" rel="noopener" href="'+hq+'">⬇ HQ Thumbnail (480×360)</a>';
+ fetch('/api/use/{{ tool.slug }}',{method:'POST'});
+ fetch('/api/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'photo',title:'YT Thumbnail — '+id,quality:'HD',size:0,slug:'{{ tool.slug }}'})});}
+</script>
+""" + REPORT_FOOT
+
+AGE_BODY = TOOL_HEAD + """
+<div class="field"><label>Paidaish ki tareekh chunein</label><input id="dob" type="date"></div>
+<button class="btn-gold" style="margin-top:10px" onclick="calcAge()">Umar Nikalein</button>
+<div id="aout"></div>
+<script>
+function calcAge(){var v=document.getElementById('dob').value;if(!v){toast('Pehle tareekh chunein');return}
+ var b=new Date(v+'T00:00:00'),n=new Date();if(b>n){toast('Tareekh aaj se aage ki hai');return}
+ var y=n.getFullYear()-b.getFullYear(),mo=n.getMonth()-b.getMonth(),d=n.getDate()-b.getDate();
+ if(d<0){mo--;d+=new Date(n.getFullYear(),n.getMonth(),0).getDate()}
+ if(mo<0){y--;mo+=12}
+ var days=Math.floor((n-b)/864e5);
+ var nb=new Date(n.getFullYear(),b.getMonth(),b.getDate());if(nb<n)nb.setFullYear(n.getFullYear()+1);
+ var toB=Math.ceil((nb-n)/864e5);
+ document.getElementById('aout').innerHTML='<div class="card center"><b style="font-size:19px">'+y+' saal, '+mo+' mahine, '+d+' din</b><p class="small" style="margin-top:7px">Kul din: <b>'+days.toLocaleString()+'</b> • Agli salgirah mein: <b>'+toB+' din</b> baqi</p></div>';
+ fetch('/api/use/{{ tool.slug }}',{method:'POST'});}
+</script>
+""" + REPORT_FOOT
+
+BMI_BODY = TOOL_HEAD + """
+<div class="field"><label>Wazan (kg)</label><input id="bw" type="number" step="0.1" placeholder="70"></div>
+<div class="field"><label>Qad (cm)</label><input id="bh" type="number" step="0.1" placeholder="170"></div>
+<button class="btn-gold" style="margin-top:10px" onclick="calcBMI()">BMI Nikalein</button>
+<div id="bout"></div>
+<script>
+function calcBMI(){var w=parseFloat(document.getElementById('bw').value),h=parseFloat(document.getElementById('bh').value)/100;
+ if(!w||!h){toast('Wazan aur qad dono likhein');return}
+ var bmi=w/(h*h),cat,color;
+ if(bmi<18.5){cat='Kamzor (Underweight)';color='#7db4ff'}else if(bmi<25){cat='Theek (Normal)';color='#7be495'}else if(bmi<30){cat='Thora zyada (Overweight)';color='#e9c767'}else{cat='Bohat zyada (Obese)';color='#ff9db0'}
+ var lo=(18.5*h*h).toFixed(1),hi=(24.9*h*h).toFixed(1);
+ document.getElementById('bout').innerHTML='<div class="card center"><b style="font-size:22px;color:'+color+'">'+bmi.toFixed(1)+'</b><p style="margin-top:4px">'+cat+'</p><p class="small" style="margin-top:6px">Aap ke qad ke hisab se theek wazan: <b>'+lo+' – '+hi+' kg</b></p></div>';
+ fetch('/api/use/{{ tool.slug }}',{method:'POST'});}
+</script>
+""" + REPORT_FOOT
+
+PASS_BODY = TOOL_HEAD + """
+<div class="field"><label>Lambai (8–32)</label><input id="plen" type="number" value="14" min="8" max="32"></div>
+<div style="display:flex;gap:12px;margin-top:10px;font-size:12px;flex-wrap:wrap">
+ <label><input type="checkbox" id="pup" checked> ABC (baray)</label>
+ <label><input type="checkbox" id="pnum" checked> 123 (number)</label>
+ <label><input type="checkbox" id="psym" checked> #$&amp; (nishan)</label></div>
+<button class="btn-gold" style="margin-top:12px" onclick="genPass()">🔑 Password Banayein</button>
+<div class="field" style="margin-top:12px"><input id="pout" readonly placeholder="Password yahan ayega"></div>
+<button class="btn-line" onclick="copyPass()">📋 Copy Karein</button>
+<p class="small" style="margin-top:9px">Password aap ke phone par hi banta hai — server par kahin save nahi hota.</p>
+<script>
+function genPass(){var L=Math.max(8,Math.min(32,parseInt(document.getElementById('plen').value)||14));
+ var set='abcdefghijkmnpqrstuvwxyz';
+ if(document.getElementById('pup').checked)set+='ABCDEFGHJKLMNPQRSTUVWXYZ';
+ if(document.getElementById('pnum').checked)set+='23456789';
+ if(document.getElementById('psym').checked)set+='@#$%&*!?';
+ var arr=new Uint32Array(L);crypto.getRandomValues(arr);var p='';
+ for(var i=0;i<L;i++)p+=set[arr[i]%set.length];
+ document.getElementById('pout').value=p;
+ fetch('/api/use/{{ tool.slug }}',{method:'POST'});}
+function copyPass(){var o=document.getElementById('pout');if(!o.value){toast('Pehle password banayein');return}
+ o.select();if(navigator.clipboard)navigator.clipboard.writeText(o.value);try{document.execCommand('copy')}catch(e){}
+ toast('✔ Copy ho gaya');}
+</script>
+""" + REPORT_FOOT
+
+ZAKAT_BODY = TOOL_HEAD + """
+<div class="field"><label>Naqdi / Bank mein raqam (Rs)</label><input id="zcash" type="number" value="0"></div>
+<div class="field"><label>Sonay ki qeemat (Rs) — jo sona aap ke pas hai</label><input id="zgold" type="number" value="0"></div>
+<div class="field"><label>Chandi ki qeemat (Rs)</label><input id="zsilv" type="number" value="0"></div>
+<div class="field"><label>Tijarat ka maal (Rs)</label><input id="zgoods" type="number" value="0"></div>
+<div class="field"><label>Qarz jo aap ne dena hai (Rs, minus hoga)</label><input id="zdebt" type="number" value="0"></div>
+<button class="btn-gold" style="margin-top:10px" onclick="calcZakat()">Zakat Nikalein</button>
+<div id="zout"></div>
+<p class="small" style="margin-top:9px">Note: Zakat kul maal ka 2.5% hoti hai, jab maal nisab ke barabar ya zyada ho aur us par saal guzar jaye. Nisab ki aaj ki raqam apne sheher ke sona/chandi rate se check kar lein.</p>
+<script>
+function gv(id){return parseFloat(document.getElementById(id).value)||0}
+function calcZakat(){var total=gv('zcash')+gv('zgold')+gv('zsilv')+gv('zgoods')-gv('zdebt');
+ if(total<=0){toast('Pehle raqam likhein');return}
+ var z=total*0.025;
+ document.getElementById('zout').innerHTML='<div class="card center"><p class="small">Kul maal: <b>Rs '+total.toLocaleString()+'</b></p><b style="font-size:20px">Zakat: Rs '+z.toLocaleString(undefined,{maximumFractionDigits:0})+'</b><p class="small" style="margin-top:5px">(2.5% ke hisab se)</p></div>';
+ fetch('/api/use/{{ tool.slug }}',{method:'POST'});}
+</script>
+""" + REPORT_FOOT
+
+WORD_BODY = TOOL_HEAD + """
+<div class="field"><label>Apna text idhar paste karein ya likhein — gin-ti khud hoti rahegi</label>
+<textarea id="wt" rows="7" placeholder="Text idhar likhein..." oninput="countW()"></textarea></div>
+<div id="wout"><div class="card center"><p class="small">Words: <b>0</b> • Characters: <b>0</b></p></div></div>
+<script>
+function countW(){var t=document.getElementById('wt').value;
+ var words=t.trim()?t.trim().split(/\\s+/).length:0;
+ var chars=t.length,nospace=t.replace(/\\s/g,'').length;
+ var sent=t.trim()?(t.match(/[.!?]+/g)||[]).length:0;
+ var para=t.trim()?t.split(/\\n\\s*\\n/).filter(function(x){return x.trim()}).length:0;
+ var mins=words?Math.max(1,Math.round(words/200)):0;
+ document.getElementById('wout').innerHTML='<div class="card center"><p>Words: <b>'+words+'</b> • Characters: <b>'+chars+'</b></p><p class="small" style="margin-top:5px">Bina space: <b>'+nospace+'</b> • Jumlay: <b>'+sent+'</b> • Paragraph: <b>'+para+'</b> • Parhne ka waqt: ~<b>'+mins+' min</b></p></div>';}
+</script>
+""" + REPORT_FOOT
+
 TOOL_BODIES = {
     "video-downloader": (DL_BODY, "YouTube • TikTok • Facebook • Instagram"),
     "tiktok-downloader": (DL_BODY, "TikTok link paste karein — bina rukawat download"),
@@ -1275,6 +1428,13 @@ TOOL_BODIES = {
     "holy-quran": (QURAN_BODY, "Arabic text + Urdu tarjuma + awaz"),
     "pro-wallpaper": (WALLPAPER_BODY, "HD wallpapers — tap karke download karein"),
     "tool-mangwayein": (MANGWAYEIN_BODY, "Jo tool chahiye, admin ko mangwayein"),
+    "qr-maker": (QR_BODY, "Text ya link ka QR code — download ke sath"),
+    "yt-thumbnail": (YTTHUMB_BODY, "YouTube video ki HD photo (thumbnail)"),
+    "age-calculator": (AGE_BODY, "Paidaish ki tareekh se asal umar"),
+    "bmi-calculator": (BMI_BODY, "Wazan aur qad se sehat ka hisab"),
+    "password-generator": (PASS_BODY, "Mazboot password — phone par hi banta hai"),
+    "zakat-calculator": (ZAKAT_BODY, "Maal par 2.5% zakat ka hisab"),
+    "word-counter": (WORD_BODY, "Words, characters aur parhne ka waqt"),
 }
 
 
