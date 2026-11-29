@@ -997,10 +997,11 @@ function getFormats(){var url=document.getElementById('vurl').value.trim();
   if(!j.ok){document.getElementById('result').innerHTML='<div class="msg err">'+esc(j.error)+'</div>';return}
   curUrl=j.url;curTitle=j.title;
   var h='<div class="card"><div style="display:flex;gap:10px;align-items:center">'+(j.thumb?'<img src="'+esc(j.thumb)+'" style="width:74px;height:48px;object-fit:cover;border-radius:10px">':'')+'<div style="flex:1"><b style="font-size:12px">'+esc(j.title)+'</b></div></div>';
-  h+='<div class="sect">QUALITY CHUNEIN — HAR EK KE SATH ASAL MB</div>';
-  j.formats.forEach(function(f,i){h+='<div class="row" style="cursor:pointer" onclick="dl(this,\''+f.id+'\',\''+f.kind+'\',\''+esc(f.label)+'\')"><span>'+(f.kind==='mp3'?'🎵 ':'🎬 ')+esc(f.label)+'</span><b>'+(f.size?fmtBytes(f.size):'—')+'</b></div>'});
+  h+='<div class="sect">QUALITY CHUNEIN — HAR EK KE SATH ASAL MB</div><div id="fmtlist"></div>';
+  
   h+='<p class="small" style="margin-top:8px">Kisi quality par tap karein — download shuru ho jayega</p></div>';
   document.getElementById('result').innerHTML=h;
+  j.formats.forEach(function(f){var d=document.createElement('div');d.className='row';d.style.cursor='pointer';d.innerHTML='<span>'+(f.kind==='mp3'?'🎵 ':'🎬 ')+esc(f.label)+'</span><b>'+(f.size?fmtBytes(f.size):'—')+'</b>';d.onclick=function(){dl(d,f.id,f.kind,f.label)};document.getElementById('fmtlist').appendChild(d)});
  }).catch(function(){document.getElementById('result').innerHTML='<div class="msg err">Server se rabta nahi ho saka — dobara try karein</div>'})}
 function dl(el,fid,kind,label){el.style.background='rgba(233,199,103,.2)';toast('⏳ File tayyar ho rahi hai...');
  fetch('/api/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:curUrl,format_id:fid,kind:kind,title:curTitle,label:label,slug:'{{ tool.slug }}'})})
