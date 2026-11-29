@@ -338,6 +338,7 @@ function isFav(slug){try{return JSON.parse(localStorage.getItem('ct_favs')||'[]'
 function guestHist(text){if(window.__loggedIn)return;var h=[];try{h=JSON.parse(localStorage.getItem('ct_hist')||'[]')}catch(e){}
  h.unshift({text:text,ts:Date.now()});h=h.slice(0,100);try{localStorage.setItem('ct_hist',JSON.stringify(h))}catch(e){}}
 function fmtBytes(b){if(!b)return'—';if(b<1024)return b+' B';if(b<1048576)return (b/1024).toFixed(1)+' KB';return (b/1048576).toFixed(1)+' MB'}
+function esc(s){var d=document.createElement('div');d.textContent=s||'';return d.innerHTML}
 """
 
 HEAD = """<!DOCTYPE html><html lang="en" data-theme="dark"><head><meta charset="utf-8">
@@ -804,6 +805,72 @@ def api_request_tool():
     return jsonify(ok=True, msg="Request bhej di gayi — admin ko mil gayi hai ✔")
 
 
+# ------------------------------------------------------------- text to speech
+TTS_VOICES = {
+    "ur-asad": ("ur-PK-AsadNeural", "Urdu — Asad (Larka)", "ur"),
+    "ur-uzma": ("ur-PK-UzmaNeural", "Urdu — Uzma (Larki)", "ur"),
+    "hi-madhur": ("hi-IN-MadhurNeural", "Hindi — Madhur (Larka)", "hi"),
+    "hi-swara": ("hi-IN-SwaraNeural", "Hindi — Swara (Larki)", "hi"),
+    "en-christopher": ("en-US-ChristopherNeural", "English — Christopher (Larka, YouTube narrator)", "en"),
+    "en-eric": ("en-US-EricNeural", "English — Eric (Larka)", "en"),
+    "en-guy": ("en-US-GuyNeural", "English — Guy (Larka)", "en"),
+    "en-jenny": ("en-US-JennyNeural", "English — Jenny (Larki)", "en"),
+    "en-aria": ("en-US-AriaNeural", "English — Aria (Larki)", "en"),
+    "en-ryan": ("en-GB-RyanNeural", "English British — Ryan (Larka)", "en"),
+    "en-sonia": ("en-GB-SoniaNeural", "English British — Sonia (Larki)", "en"),
+    "en-prabhat": ("en-IN-PrabhatNeural", "English Indian — Prabhat (Larka)", "en"),
+    "en-neerja": ("en-IN-NeerjaNeural", "English Indian — Neerja (Larki)", "en"),
+}
+
+
+@app.route("/api/tts", methods=["POST"])
+def api_tts():
+    data = request.get_json(silent=True) or {}
+    text = (data.get("text") or "").strip()
+    vid = data.get("voice") or "ur-asad"
+    rate = data.get("rate") or "+0%"
+    if rate not in ("-20%", "+0%", "+20%"):
+        rate = "+0%"
+    if not text:
+        return jsonify(ok=False, error="Pehle text likhein"), 400
+    if len(text) > 600:
+        return jsonify(ok=False, error="Text bohat lamba hai — 600 haroof tak rakhein"), 400
+    if vid not in TTS_VOICES:
+        vid = "ur-asad"
+    edge_voice, label, glang = TTS_VOICES[vid]
+    db = load_db()
+    u = current_user(db)
+    if get_usage(db, u) >= user_limit(db, u):
+        return jsonify(ok=False, error="Aaj ki free limit khatam ho gayi hai"), 429
+    job = uuid.uuid4().hex[:10]
+    path = os.path.join(DL_DIR, "voice_" + job + ".mp3")
+    made = False
+    try:
+        import asyncio, edge_tts
+        async def _gen():
+            await edge_tts.Communicate(text, edge_voice, rate=rate).save(path)
+        asyncio.run(_gen())
+        made = os.path.exists(path) and os.path.getsize(path) > 800
+    except Exception:
+        made = False
+    if not made:
+        try:
+            from gtts import gTTS
+            gTTS(text, lang=glang).save(path)
+            made = os.path.exists(path) and os.path.getsize(path) > 800
+        except Exception:
+            made = False
+    if not made:
+        return jsonify(ok=False, error="Awaz nahi ban saki — dobara try karein"), 200
+    size = os.path.getsize(path)
+    bump_usage(db, u, "text-to-speech")
+    if u:
+        db2 = load_db()
+        record_file(db2, u, "mp3", text[:60], label, size, "text-to-speech")
+        record_history(db2, u, "TTS awaz: " + label, "text-to-speech")
+    return jsonify(ok=True, file="/api/file/" + os.path.basename(path),
+                   name="ChuzaTTS_" + vid + ".mp3", size=size, label=label)
+
 # ------------------------------------------------------------- downloader
 def _ydl_info(url):
     import yt_dlp
@@ -1014,28 +1081,50 @@ function dl(el,fid,kind,label){el.style.background='rgba(233,199,103,.2)';toast(
 """ + REPORT_FOOT
 
 TTS_BODY = TOOL_HEAD + """
-<div class="field"><label>Idhar apna text likhein — ye bol kar sunaya jayega</label>
-<textarea id="tt" rows="5" placeholder="Apna text idhar likhein..."></textarea></div>
-<div style="display:flex;gap:8px">
- <div class="field" style="flex:1"><label>Awaz / Zuban</label><select id="voice"></select></div>
- <div class="field" style="flex:1"><label>Speed</label><select id="rate"><option value="0.8">Slow</option><option value="1" selected>Normal</option><option value="1.2">Fast</option></select></div></div>
-<button class="btn-gold" style="margin-top:12px" onclick="speak()">▶ Sunein</button>
-<button class="btn-line" style="margin-top:8px" onclick="stopSpeak()">⏹ Band Karein</button>
-<p class="small" style="margin-top:10px">Note: Awaz aap ke phone/browser ki apni TTS awaz hai. MP3 save is version mein nahi hai — jhoota button nahi lagaya gaya.</p>
+<div class="field"><label>Idhar apna text likhein — asal AI awaz mein sunaya aur MP3 mein save hoga</label>
+<textarea id="tt" rows="5" placeholder="Apna text idhar likhein... (600 haroof tak)"></textarea></div>
+<div class="field"><label>Awaz chunein — har awaz asal mein mukhtalif hai</label>
+<select id="voice">
+ <optgroup label="🇵🇰 Urdu">
+  <option value="ur-asad">Urdu — Asad (Larka)</option>
+  <option value="ur-uzma">Urdu — Uzma (Larki)</option>
+ </optgroup>
+ <optgroup label="🇮🇳 Hindi">
+  <option value="hi-madhur">Hindi — Madhur (Larka)</option>
+  <option value="hi-swara">Hindi — Swara (Larki)</option>
+ </optgroup>
+ <optgroup label="🎬 English — TikTok / YouTube par mashhoor">
+  <option value="en-christopher">Christopher (Larka — narrator)</option>
+  <option value="en-eric">Eric (Larka)</option>
+  <option value="en-guy">Guy (Larka)</option>
+  <option value="en-jenny">Jenny (Larki)</option>
+  <option value="en-aria">Aria (Larki)</option>
+  <option value="en-ryan">Ryan (British Larka)</option>
+  <option value="en-sonia">Sonia (British Larki)</option>
+  <option value="en-prabhat">Prabhat (Indian Larka)</option>
+  <option value="en-neerja">Neerja (Indian Larki)</option>
+ </optgroup>
+</select></div>
+<div class="field"><label>Speed</label><select id="rate"><option value="-20%">Slow</option><option value="+0%" selected>Normal</option><option value="+20%">Fast</option></select></div>
+<button class="btn-gold" style="margin-top:12px" onclick="genTTS()">🎙 Awaz Banayein</button>
+<div id="tstat"></div>
+<div id="tplay" style="display:none;margin-top:10px">
+ <audio id="taudio" controls style="width:100%"></audio>
+ <a class="btn-gold" id="tdl" style="margin-top:8px" href="#" download>⬇ MP3 Download</a>
+ <p class="small" style="margin-top:6px">Login hon to ye MP3 My Files mein bhi save ho jati hai.</p>
+</div>
 <script>
-var voices=[];
-function loadVoices(){voices=speechSynthesis.getVoices();var s=document.getElementById('voice');s.innerHTML='';
- if(!voices.length){s.innerHTML='<option>Default</option>';return}
- voices.forEach(function(v,i){var o=document.createElement('option');o.value=i;o.textContent=v.name+' ('+v.lang+')';s.appendChild(o)});
- var ur=voices.findIndex(function(v){return v.lang&&v.lang.indexOf('ur')===0});if(ur>=0)s.value=ur}
-if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}else{document.getElementById('voice').innerHTML='<option>Not supported</option>'}
-function speak(){var t=document.getElementById('tt').value.trim();if(!t){toast('Pehle text likhein');return}
- if(!('speechSynthesis' in window)){toast('Is browser mein awaz support nahi hai');return}
- speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(t);
- var vi=document.getElementById('voice').value;if(voices[vi])u.voice=voices[vi];
- u.rate=parseFloat(document.getElementById('rate').value);speechSynthesis.speak(u);
- fetch('/api/use/{{ tool.slug }}',{method:'POST'});}
-function stopSpeak(){if('speechSynthesis' in window)speechSynthesis.cancel()}
+function genTTS(){var t=document.getElementById('tt').value.trim();if(!t){toast('Pehle text likhein');return}
+ document.getElementById('tstat').innerHTML='<p class="small center" style="margin-top:12px">⏳ Awaz ban rahi hai...</p>';
+ document.getElementById('tplay').style.display='none';
+ fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t,voice:document.getElementById('voice').value,rate:document.getElementById('rate').value})})
+ .then(function(r){return r.json()}).then(function(j){
+  if(!j.ok){document.getElementById('tstat').innerHTML='<div class="msg err">'+esc(j.error||'Awaz nahi ban saki')+'</div>';return}
+  document.getElementById('tstat').innerHTML='<p class="small center" style="margin-top:10px">✔ Awaz tayyar — '+esc(j.label)+' ('+fmtBytes(j.size)+')</p>';
+  var a=document.getElementById('taudio');a.src=j.file;
+  var d=document.getElementById('tdl');d.href=j.file;d.setAttribute('download',j.name);
+  document.getElementById('tplay').style.display='block';a.play();
+ }).catch(function(){document.getElementById('tstat').innerHTML='<div class="msg err">Server se rabta nahi ho saka — dobara try karein</div>'})}
 </script>
 """ + REPORT_FOOT
 
