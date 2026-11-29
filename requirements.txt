@@ -1,4 +1,6 @@
 flask>=3.0
 werkzeug>=3.0
 yt-dlp>=2024.10.0
-gunicorn>=21.0
+gunicorn
+edge-tts
+gTTS
