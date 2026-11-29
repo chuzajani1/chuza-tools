@@ -4,3 +4,9 @@ yt-dlp>=2024.10.0
 gunicorn
 edge-tts
 gTTS
+qrcode
+
+
+
+
+
